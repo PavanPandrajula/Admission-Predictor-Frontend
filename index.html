@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admission Predictor</title>
+<style>
+    /* Basic Reset */
+    * {margin:0; padding:0; box-sizing: border-box;}
+    body {
+        font-family: 'Arial', sans-serif;
+        height: 100vh;
+        background: #0d0d0d;
+        overflow: hidden;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        position: relative;
+    }
+
+    /* Particle Canvas */
+    canvas {
+        position: absolute;
+        top:0; left:0;
+        width:100%;
+        height:100%;
+        z-index:0;
+    }
+
+    /* Card Container */
+    .card {
+        position: relative;
+        z-index: 1;
+        background: rgba(255,255,255,0.95);
+        padding: 30px;
+        border-radius: 20px;
+        max-width: 450px;
+        width: 90%;
+        text-align: center;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .card:hover {
+        transform: translateY(-10px);
+        box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    }
+
+    h2 {
+        color: #333;
+        margin-bottom: 20px;
+    }
+
+    input[type="number"], input[type="text"] {
+        width: 100%;
+        padding: 12px;
+        margin: 10px 0;
+        border-radius: 10px;
+        border: 1px solid #ccc;
+        font-size: 16px;
+        transition: all 0.3s ease;
+    }
+
+    input:focus {
+        outline: none;
+        border-color: #2575fc;
+        box-shadow: 0 0 10px rgba(37,117,252,0.5);
+    }
+
+    /* Button Styles */
+    button {
+        background-color: #2575fc;
+        color: white;
+        padding: 14px 20px;
+        border: none;
+        border-radius: 12px;
+        font-size: 16px;
+        cursor: pointer;
+        margin-top: 15px;
+        width: 100%;
+        position: relative;
+        overflow: hidden;
+        transition: transform 0.2s ease, background-color 0.3s ease;
+    }
+
+    button:hover {
+        transform: scale(1.05);
+        background-color: #6a11cb;
+    }
+
+    button:active::after {
+        content: "";
+        position: absolute;
+        width: 120%;
+        height: 120%;
+        background: rgba(255,255,255,0.4);
+        border-radius: 50%;
+        top: -10%;
+        left: -10%;
+        animation: ripple 0.6s linear;
+    }
+
+    @keyframes ripple {
+        0% { transform: scale(0); opacity: 0.6; }
+        100% { transform: scale(1); opacity: 0; }
+    }
+
+    #result {
+        margin-top: 20px;
+        font-size: 18px;
+        padding: 12px;
+        border-radius: 10px;
+        display: none;
+        opacity: 0;
+        transition: opacity 0.5s ease;
+    }
+
+    #result.success {
+        background-color: #d4edda;
+        color: #155724;
+    }
+
+    #result.fail {
+        background-color: #f8d7da;
+        color: #721c24;
+    }
+
+    /* Probability Bar */
+    .probability-bar {
+        width: 100%;
+        background: #eee;
+        border-radius: 10px;
+        margin-top: 10px;
+        overflow: hidden;
+        display: none;
+    }
+
+    .probability-fill {
+        height: 20px;
+        width: 0;
+        background: #2575fc;
+        border-radius: 10px;
+        transition: width 1s ease;
+    }
+
+    label {
+        float: left;
+        margin-left: 5px;
+        font-weight: bold;
+    }
+</style>
+</head>
+<body>
+<canvas id="bgCanvas"></canvas>
+
+<div class="card">
+    <h2>Admission Predictor</h2>
+    <form id="predictForm">
+        <label>GRE Score:</label>
+        <input type="number" name="GRE" min="260" max="340" step="1" required>
+        
+        <label>SOP Rating:</label>
+        <input type="number" name="SOP" min="1" max="5" step="0.1" required>
+        
+        <label>PS Rating:</label>
+        <input type="number" name="PS" min="1" max="5" step="0.1" required>
+        
+        <label>LOR Rating:</label>
+        <input type="number" name="LOR" min="1" max="5" step="0.1" required>
+        
+        <label>Research (0/1):</label>
+        <input type="number" name="Research" min="0" max="1" required>
+        
+        <label>IELTS (0/1):</label>
+        <input type="number" name="IELTS" min="0" max="1" required>
+        
+        <label>Country (USA/INT):</label>
+        <input type="text" name="Country" required>
+        
+        <label>Experience (years):</label>
+        <input type="number" name="Experience" min="0" max="5" required>
+        
+        <button type="button" onclick="predict()">Predict</button>
+    </form>
+    <div id="result"></div>
+    <div class="probability-bar">
+        <div class="probability-fill"></div>
+    </div>
+</div>
+
+<script>
+    // Particle Background
+    const canvas = document.getElementById('bgCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const particles = [];
+    for(let i=0;i<100;i++){
+        particles.push({
+            x: Math.random()*canvas.width,
+            y: Math.random()*canvas.height,
+            r: Math.random()*2 + 1,
+            dx: (Math.random()-0.5)*1.5,
+            dy: (Math.random()-0.5)*1.5
+        });
+    }
+
+    function animateParticles(){
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        particles.forEach(p => {
+            p.x += p.dx; p.y += p.dy;
+            if(p.x<0||p.x>canvas.width)p.dx*=-1;
+            if(p.y<0||p.y>canvas.height)p.dy*=-1;
+            ctx.beginPath();
+            ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+            ctx.fillStyle = 'rgba(255,255,255,0.6)';
+            ctx.fill();
+        });
+        requestAnimationFrame(animateParticles);
+    }
+    animateParticles();
+
+    async function predict() {
+        const form = document.getElementById('predictForm');
+        const data = {
+            GRE: parseFloat(form.GRE.value),
+            SOP: parseFloat(form.SOP.value),
+            PS: parseFloat(form.PS.value),
+            LOR: parseFloat(form.LOR.value),
+            Research: parseInt(form.Research.value),
+            IELTS: parseInt(form.IELTS.value),
+            Country: form.Country.value,
+            Experience: parseInt(form.Experience.value)
+        };
+
+        const resultBox = document.getElementById('result');
+        const bar = document.querySelector('.probability-bar');
+        const fill = document.querySelector('.probability-fill');
+        resultBox.style.display = "block";
+        bar.style.display = "none";
+        fill.style.width = "0";
+        resultBox.style.opacity = 0;
+        resultBox.textContent = "Predicting...";
+        resultBox.className = "";
+
+        try {
+            const response = await fetch('https://admission-predictor-0tku.onrender.com/predict/', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+
+            const result = await response.json();
+            if(result.prediction===1){
+                resultBox.classList.add("success");
+                resultBox.textContent = `🎉 Likely to be Admitted!`;
+            } else {
+                resultBox.classList.add("fail");
+                resultBox.textContent = `❌ Unlikely to be Admitted.`;
+            }
+            setTimeout(()=>{ resultBox.style.opacity =1; },50);
+
+            // Show probability bar
+            bar.style.display="block";
+            fill.style.width = `${(result.probability*100).toFixed(1)}%`;
+        } catch(err){
+            resultBox.classList.add("fail");
+            resultBox.textContent = "Error connecting to API.";
+            setTimeout(()=>{ resultBox.style.opacity =1; },50);
+        }
+    }
+
+    window.addEventListener('resize', ()=>{
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    });
+</script>
+</body>
+</html>
